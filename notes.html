@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Note & Snippet Tester</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 780px;
+      margin: 40px auto;
+      padding: 0 20px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    h1 { margin-bottom: 6px; }
+    .subtitle { color: #475569; margin-top: 0; }
+    .box {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-top: 12px;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    input, textarea, select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    textarea {
+      min-height: 120px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    button {
+      margin-top: 14px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .delete-btn {
+      margin-top: 0;
+      background: #ef4444;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .delete-btn:hover { background: #dc2626; }
+    .item {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .tag {
+      display: inline-block;
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 10px 0 0;
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .filter-row select { max-width: 240px; }
+  </style>
+</head>
+<body>
+  <h1>Markdown Note &amp; Snippet Tester</h1>
+  <p class="subtitle">Quick prototype to test saving and tagging notes/snippets.</p>
+
+  <form class="box" id="entryForm">
+    <label for="title">Title</label>
+    <input id="title" type="text" placeholder="e.g., Docker Compose Command" required />
+
+    <label for="tag">Tag</label>
+    <input id="tag" type="text" placeholder="e.g., docker, python, git" required />
+
+    <label for="content">Markdown / Snippet Content</label>
+    <textarea id="content" placeholder="# Heading&#10;```bash&#10;docker compose up -d&#10;```" required></textarea>
+
+    <button type="submit">Save Entry</button>
+  </form>
+
+  <div class="filter-row">
+    <label for="tagFilter" style="margin: 0;">Filter by tag:</label>
+    <select id="tagFilter">
+      <option value="ALL">All tags</option>
+    </select>
+  </div>
+
+  <div id="entriesList"></div>
+
+  <script>
+    const STORAGE_KEY = "md_snippet_tester_items_v1";
+    const form = document.getElementById("entryForm");
+    const entriesList = document.getElementById("entriesList");
+    const tagFilter = document.getElementById("tagFilter");
+
+    function loadItems() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveItems(items) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function renderFilterOptions(items, selectedTag) {
+      const uniqueTags = [...new Set(items.map((i) => i.tag.toLowerCase()))].sort();
+      tagFilter.innerHTML = `<option value="ALL">All tags</option>` +
+        uniqueTags.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+      tagFilter.value = uniqueTags.includes(selectedTag) ? selectedTag : "ALL";
+    }
+
+    function renderEntries() {
+      const items = loadItems();
+      const activeTag = tagFilter.value;
+      renderFilterOptions(items, activeTag);
+
+      const filtered = activeTag === "ALL"
+        ? items
+        : items.filter((item) => item.tag.toLowerCase() === activeTag);
+
+      if (filtered.length === 0) {
+        entriesList.innerHTML = `<p class="subtitle">No saved notes or snippets yet.</p>`;
+        return;
+      }
+
+      entriesList.innerHTML = filtered
+        .map((item) => `
+          <div class="item">
+            <div class="item-header">
+              <div>
+                <strong>${escapeHtml(item.title)}</strong>
+                <span class="tag">#${escapeHtml(item.tag)}</span>
+              </div>
+              <button class="delete-btn" onclick="deleteEntry('${item.id}')">Delete</button>
+            </div>
+            <pre>${escapeHtml(item.content)}</pre>
+          </div>
+        `)
+        .join("");
+    }
+
+    window.deleteEntry = function (id) {
+      const updated = loadItems().filter((item) => item.id !== id);
+      saveItems(updated);
+      renderEntries();
+    };
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value.trim();
+      const tag = document.getElementById("tag").value.trim().toLowerCase();
+      const content = document.getElementById("content").value;
+
+      if (!title || !tag || !content.trim()) return;
+
+      const items = loadItems();
+      items.unshift({
+        id: String(Date.now()),
+        title,
+        tag,
+        content
+      });
+
+      saveItems(items);
+      form.reset();
+      renderEntries();
+    });
+
+    tagFilter.addEventListener("change", renderEntries);
+    renderEntries();
+  </script>
+</body>
+</html>
